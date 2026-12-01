@@ -190,7 +190,17 @@ export function Header({ engine, mode, setMode, kind, gpu, toast, openGuide }: P
           📽 Projector window
         </button>
         <button
-          onClick={() => (engine.recording ? engine.stopRecording() : engine.startRecording())}
+          onClick={() => {
+            try {
+              if (engine.recording) engine.stopRecording();
+              else {
+                engine.startRecording();
+                toast("Recording started — click Stop & save when finished.");
+              }
+            } catch (error) {
+              toast(error instanceof Error ? error.message : "Could not start recording.");
+            }
+          }}
           className={
             "rounded-lg border px-3 py-1.5 text-xs font-bold " +
             (engine.recording
@@ -201,7 +211,14 @@ export function Header({ engine, mode, setMode, kind, gpu, toast, openGuide }: P
           {engine.recording ? "⏹ Stop & save" : "⏺ Record"}
         </button>
         <button
-          onClick={() => engine.snapshot()}
+          onClick={() => {
+            try {
+              engine.snapshot();
+              toast("Screenshot saved as a PNG.");
+            } catch (error) {
+              toast(error instanceof Error ? error.message : "Could not save screenshot.");
+            }
+          }}
           className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold hover:bg-white/10"
           title="Save a PNG of the current frame"
         >
