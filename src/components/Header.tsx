@@ -211,9 +211,9 @@ export function Header({ engine, mode, setMode, kind, gpu, toast, openGuide }: P
           {engine.recording ? "⏹ Stop & save" : "⏺ Record"}
         </button>
         <button
-          onClick={() => {
+          onClick={async () => {
             try {
-              engine.snapshot();
+              await engine.snapshot();
               toast("Screenshot saved as a PNG.");
             } catch (error) {
               toast(error instanceof Error ? error.message : "Could not save screenshot.");
