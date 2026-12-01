@@ -489,36 +489,36 @@ export class Engine {
     if (this.rec && this.rec.state !== "inactive") this.rec.stop();
   }
 
-  snapshot() {
+  snapshot(): Promise<void> {
     const canvas = this.canvas;
-    if (!canvas) throw new Error("The visual canvas is not ready yet.");
-    const download = (blob: Blob) => {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `promptvj-${Date.now()}.png`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    };
-    try {
-      canvas.toBlob((blob) => {
-        if (blob) {
-          download(blob);
-          return;
-        }
-        // Fallback for browsers / graphics drivers that return a null Blob.
-        try {
-          const dataUrl = canvas.toDataURL("image/png");
-          const a = document.createElement("a");
-          a.href = dataUrl;
-          a.download = `promptvj-${Date.now()}.png`;
-          a.click();
-        } catch {
-          this.onRendererFail?.("Could not export this canvas. Try switching to CPU mode.");
-        }
-      }, "image/png");
-    } catch {
-      throw new Error("Screenshot export failed. Try switching to CPU mode and retry.");
-    }
+    if (!canvas) return Promise.reject(new Error("The visual canvas is not ready yet."));
+    return new Promise((resolve, reject) => {
+      const filename = `promptvj-${Date.now()}.png`;
+      const downloadUrl = (url: string) => {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        a.click();
+        if (url.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      };
+      try {
+        canvas.toBlob((blob) => {
+          if (blob) {
+            downloadUrl(URL.createObjectURL(blob));
+            resolve();
+            return;
+          }
+          // Fallback for browsers / graphics drivers that return a null Blob.
+          try {
+            downloadUrl(canvas.toDataURL("image/png"));
+            resolve();
+          } catch {
+            reject(new Error("Could not export this canvas. Try switching to CPU mode."));
+          }
+        }, "image/png");
+      } catch {
+        reject(new Error("Screenshot export failed. Try switching to CPU mode and retry."));
+      }
+    });
   }
 }
