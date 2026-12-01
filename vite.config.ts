@@ -10,6 +10,8 @@ const __dirname = path.dirname(__filename);
 
 // https://vite.dev/config/
 export default defineConfig({
+  // GitHub Pages serves this project from /vj/, not the domain root.
+  base: "/vj/",
   plugins: [react(), tailwindcss(), viteSingleFile()],
   resolve: {
     alias: {
