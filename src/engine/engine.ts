@@ -440,39 +440,85 @@ export class Engine {
   // ---------------------------------------------------------------- recording / snapshot
   startRecording() {
     if (!this.canvas || this.recording) return;
-    const stream = this.canvas.captureStream(60);
+    if (typeof MediaRecorder === "undefined" || typeof this.canvas.captureStream !== "function") {
+      throw new Error("This browser cannot record canvas video. Try the latest Chrome or Edge over HTTPS.");
+    }
+
+    const stream = this.canvas.captureStream(30);
     const mimes = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
     const mimeType = mimes.find((m) => MediaRecorder.isTypeSupported(m));
-    this.rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 12_000_000 });
-    this.chunks = [];
-    this.rec.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
-    this.rec.onstop = () => {
-      const blob = new Blob(this.chunks, { type: "video/webm" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `promptvj-${new Date().toISOString().replace(/[:.]/g, "-")}.webm`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      this.recording = false;
+    // Do not pass an undefined mimeType: some browsers reject that options object.
+    const options: MediaRecorderOptions = { videoBitsPerSecond: 8_000_000 };
+    if (mimeType) options.mimeType = mimeType;
+
+    try {
+      this.rec = new MediaRecorder(stream, options);
+      this.chunks = [];
+      this.rec.ondataavailable = (e) => {
+        if (e.data.size) this.chunks.push(e.data);
+      };
+      this.rec.onerror = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        this.recording = false;
+        this.notify();
+      };
+      this.rec.onstop = () => {
+        const blob = new Blob(this.chunks, { type: this.rec?.mimeType || mimeType || "video/webm" });
+        stream.getTracks().forEach((track) => track.stop());
+        this.recording = false;
+        this.notify();
+        if (!blob.size) throw new Error("The recording was empty. Please try again.");
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `promptvj-${new Date().toISOString().replace(/[:.]/g, "-")}.webm`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      };
+      this.rec.start(500);
+      this.recording = true;
       this.notify();
-    };
-    this.rec.start(500);
-    this.recording = true;
-    this.notify();
+    } catch (error) {
+      stream.getTracks().forEach((track) => track.stop());
+      this.rec = null;
+      throw error;
+    }
   }
 
   stopRecording() {
-    this.rec?.stop();
+    if (this.rec && this.rec.state !== "inactive") this.rec.stop();
   }
 
   snapshot() {
-    this.canvas?.toBlob((b) => {
-      if (!b) return;
+    const canvas = this.canvas;
+    if (!canvas) throw new Error("The visual canvas is not ready yet.");
+    const download = (blob: Blob) => {
+      const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(b);
+      a.href = url;
       a.download = `promptvj-${Date.now()}.png`;
       a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    });
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    };
+    try {
+      canvas.toBlob((blob) => {
+        if (blob) {
+          download(blob);
+          return;
+        }
+        // Fallback for browsers / graphics drivers that return a null Blob.
+        try {
+          const dataUrl = canvas.toDataURL("image/png");
+          const a = document.createElement("a");
+          a.href = dataUrl;
+          a.download = `promptvj-${Date.now()}.png`;
+          a.click();
+        } catch {
+          this.onRendererFail?.("Could not export this canvas. Try switching to CPU mode.");
+        }
+      }, "image/png");
+    } catch {
+      throw new Error("Screenshot export failed. Try switching to CPU mode and retry.");
+    }
   }
 }
